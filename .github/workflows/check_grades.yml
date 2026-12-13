@@ -1,0 +1,52 @@
+name: Bilgisayar Mimarisi Vize Takip
+
+on:
+  schedule:
+    # Public repoda sınırsız ücretsizdir (her 10 dakikada bir çalışır).
+    # Private repo kullanırsanız aylık 2000 dk ücretsiz limiti aşmamak için
+    # "*/15 5-21 * * *" (TR saatiyle 08:00 - 00:59 arası 15 dakikada bir) yapabilirsiniz.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_notification:
+        description: "Telegram'a test bildirimi gönder"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-grades
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repoyu çek
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Duyuru sayfasını kontrol et
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_NOTIFICATION: ${{ inputs.test_notification || 'false' }}
+          ONLY_MATCHING: "false"
+        run: python check_duyuru.py
+
+      - name: Yeni duyuru kaydedildiyse state.json dosyasını güncelle
+        run: |
+          if [[ -n "$(git status --porcelain state.json)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "chore: update seen announcements state"
+            git push
+          fi
